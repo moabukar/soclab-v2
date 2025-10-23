@@ -1,0 +1,17 @@
+cluster.name: "shl-cluster"
+node.name: "shl-elasticsearch"
+discovery.type: single-node
+network.host: 0.0.0.0
+http.port: 9200
+
+# Disable security for simplicity
+xpack.security.enabled: false
+xpack.security.enrollment.enabled: false
+
+# Docker-friendly settings
+bootstrap.memory_lock: false
+cluster.routing.allocation.disk.threshold_enabled: false
+action.destructive_requires_name: false
+
+# Logging
+logger.org.elasticsearch.deprecation: warn

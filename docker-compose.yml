@@ -1,0 +1,146 @@
+services:
+  # ------------------------
+  # Elastic Stack
+  # ------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: shl-elasticsearch
+    environment:
+      - node.name=shl-elasticsearch
+      - cluster.name=shl-cluster
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - xpack.security.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      - shl-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      retries: 5
+      start_period: 60s
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: shl-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_NAME=shl-kibana
+      - SERVER_HOST=0.0.0.0
+      - XPACK_SECURITY_ENABLED=false
+    volumes:
+      - ./configs/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - shl-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      retries: 5
+
+  # kibana:
+  #   image: docker.elastic.co/kibana/kibana:8.11.0
+  #   container_name: shl-kibana
+  #   environment:
+  #     - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+  #     - KIBANA_PATH_CONF=/usr/share/kibana/config
+  #   volumes:
+  #     - ./configs/kibana/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+  #   ports:
+  #     - "5601:5601"
+
+
+
+  # ------------------------
+  # Cribl Stack (Leader + Workers)
+  # ------------------------
+  cribl-leader:
+    image: cribl/cribl:latest
+    container_name: shl-cribl-leader
+    environment:
+      - CRIBL_DIST_MODE=leader
+      - CRIBL_ADMIN_PASSWORD=cribl123
+    ports:
+      - "9000:9000"
+    networks:
+      - shl-network
+    volumes:
+      - cribl_leader_data:/opt/cribl/local
+
+  cribl-worker1:
+    image: cribl/cribl:latest
+    container_name: shl-cribl-worker1
+    environment:
+      - CRIBL_DIST_MODE=worker
+      - CRIBL_LEADER=https://cribl-leader:9000
+      - CRIBL_ADMIN_PASSWORD=cribl123
+    depends_on:
+      - cribl-leader
+    networks:
+      - shl-network
+    volumes:
+      - cribl_worker_data:/opt/cribl/local
+
+  # ------------------------
+  # Log Generators (Linux + Firewall + App)
+  # ------------------------
+  linux-vm:
+    image: ubuntu:22.04
+    container_name: shl-linux-vm
+    command: ["/bin/bash", "-c", "while true; do logger 'Linux VM syslog test'; sleep 5; done"]
+    networks:
+      - shl-network
+
+  firewall-logs:
+    image: alpine
+    container_name: shl-firewall-logs
+    command: ["/bin/sh", "-c", "while true; do echo 'FIREWALL ALERT: port scan detected' | nc cribl-worker1 514; sleep 10; done"]
+    depends_on:
+      - cribl-worker1
+    networks:
+      - shl-network
+
+  app-logs:
+    image: alpine
+    container_name: shl-app-logs
+    command: ["/bin/sh", "-c", "while true; do echo '{\"level\":\"info\",\"msg\":\"app request served\"}' | nc cribl-worker1 514; sleep 7; done"]
+    depends_on:
+      - cribl-worker1
+    networks:
+      - shl-network
+
+  # ------------------------
+  # NGINX Proxy (optional, front for Kibana/Cribl)
+  # ------------------------
+  nginx:
+    image: nginx:alpine
+    container_name: shl-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./configs/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - kibana
+      - cribl-leader
+    networks:
+      - shl-network
+
+volumes:
+  elasticsearch_data:
+  cribl_leader_data:
+  cribl_worker_data:
+
+networks:
+  shl-network:
+    driver: bridge

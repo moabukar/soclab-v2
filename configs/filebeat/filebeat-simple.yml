@@ -1,0 +1,72 @@
+filebeat.inputs:
+- type: log
+  enabled: true
+  paths:
+    - /logs/*.log
+    - /logs/**/*.log
+  fields:
+    logtype: system
+  fields_under_root: true
+  multiline.pattern: '^\d{4}-\d{2}-\d{2}'
+  multiline.negate: true
+  multiline.match: after
+
+- type: log
+  enabled: true
+  paths:
+    - /logs/web/*.log
+  fields:
+    logtype: web
+  fields_under_root: true
+
+- type: log
+  enabled: true
+  paths:
+    - /logs/security/*.log
+  fields:
+    logtype: security
+  fields_under_root: true
+
+- type: log
+  enabled: true
+  paths:
+    - /logs/firewall/*.log
+  fields:
+    logtype: firewall
+  fields_under_root: true
+
+processors:
+- add_host_metadata:
+    when.not.contains.tags: forwarded
+- timestamp:
+    field: json.time
+    layouts:
+      - '2006-01-02T15:04:05.000Z'
+      - '2006-01-02T15:04:05Z'
+    test:
+      - '2019-06-22T16:33:51.000Z'
+
+output.elasticsearch:
+  hosts: ["elasticsearch:9200"]
+  index: "shl-logs-%{+yyyy.MM.dd}"
+  template.name: "shl-logs"
+  template.pattern: "shl-logs-*"
+  template.settings:
+    index.number_of_shards: 1
+    index.number_of_replicas: 0
+
+setup.template.enabled: true
+setup.template.name: "shl-logs"
+setup.template.pattern: "shl-logs-*"
+
+setup.ilm.enabled: false
+
+logging.level: info
+logging.to_files: true
+logging.files:
+  path: /usr/share/filebeat/logs
+  name: filebeat
+  keepfiles: 7
+  permissions: 0644
+
+monitoring.enabled: false

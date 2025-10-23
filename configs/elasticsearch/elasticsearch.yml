@@ -1,0 +1,25 @@
+cluster.name: "shl-cluster"
+node.name: "shl-elasticsearch"
+path.data: /usr/share/elasticsearch/data
+path.logs: /usr/share/elasticsearch/logs
+network.host: 0.0.0.0
+http.port: 9200
+discovery.type: single-node
+bootstrap.memory_lock: false
+
+# Security settings
+xpack.security.enabled: false
+xpack.security.enrollment.enabled: false
+xpack.security.http.ssl.enabled: false
+xpack.security.transport.ssl.enabled: false
+
+# Docker-friendly settings
+cluster.routing.allocation.disk.threshold_enabled: false
+action.destructive_requires_name: false
+
+# Performance settings
+indices.query.bool.max_clause_count: 10000
+search.max_buckets: 100000
+
+# Logging
+logger.org.elasticsearch.deprecation: warn
